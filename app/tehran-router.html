@@ -713,6 +713,30 @@ function busNear(code) {
   return out;
 }
 
+/* metro↔metro walk transfers (≤650 m, different lines) — same-station
+   interline transfers already exist as same-node context switch, but lines
+   that pass near each other WITHOUT a shared station needed this edge.
+   650 m ≈ 8 min walk: worth it when it replaces a full transfer.
+   Built once from station coords (grid query). */
+const M2M_WALK = new Map(); // id -> [{id, meters}]
+const M2M_MAX = 650;
+(function buildM2M() {
+  for (const s of M.list) {
+    const near = nearby(s.lat, s.lon, M2M_MAX, 'metro')
+      .filter(x => x.s.id !== s.id)
+      .map(x => ({ id: x.s.id, meters: x.d }));
+    if (near.length) M2M_WALK.set(s.id, near);
+  }
+})();
+/* different-line check: two stations are "interchangeable" only when the
+   lines they belong to differ (else it's just walking along the same line) */
+function m2mUseful(fromId, toId) {
+  const a = M.byId.get(fromId), b = M.byId.get(toId);
+  if (!a || !b) return false;
+  const la = a.lines || [], lb = b.lines || [];
+  return la.some(x => !lb.includes(x)); // b has a line a hasn't → real transfer value
+}
+
 /* binary min-heap */
 class Heap {
   constructor() { this.a = []; }
@@ -741,6 +765,35 @@ function nextTrain(day, key, ia, t) {
 }
 
 const walkMinOf = m => m / (SET.walkMps * 60);
+
+/* ---- realistic bus timing model ----
+   departures follow the timetable phase: dep_k = first + k*gap (k≥0).
+   nextBusDep returns the scheduled departure time ≥ t (or null past last).
+   dwell: each intermediate stop costs 30 s; peak slowdown: 07-09 & 16-19
+   multiply in-vehicle time by 1.35 (traffic); 22-06 has open roads (×0.9). */
+function busDep(tt, t) {
+  if (t <= tt.first) return tt.first;          // wait for first departure
+  const k = Math.ceil((t - tt.first) / tt.gap);
+  const dep = tt.first + k * tt.gap;
+  return dep <= tt.last + tt.gap * 0.5 ? dep : null;
+}
+function peakFactor(minOfDay) {
+  const h = (minOfDay / 60) % 24;
+  if ((h >= 7 && h < 9) || (h >= 16 && h < 19)) return 1.35;
+  if (h >= 22 || h < 6) return 0.9;
+  return 1;
+}
+/* in-vehicle minutes for a bus edge, incl. dwell at the boarding stop */
+function busSegMin(e, t, busKmh) {
+  const run = (e.dist / 1000) / busKmh * 60;
+  const pf = peakFactor(t);
+  const dwell = 0.5;                             // boarding stop dwell (min)
+  return (run + dwell) * pf;
+}
+/* metro platform wait: mean headway capped, but if the previous train just
+   left (we know the exact schedule) the wait is exact via nextTrain anyway;
+   used only for fallback edges without timetable */
+const metroWaitMin = 5;
 
 let PREV = new Map(); // stateKey -> state (reconstruction chain, per run)
 
@@ -820,32 +873,35 @@ function planRoute(origin, dest, opts) {
       const code = +nodeKey.slice(1);
       for (const e of B.edges.get(code) || []) {
         const nctx = 'b:' + e.routeIdx;
-        const segMin = (e.dist / 1000) / busKmh * 60;
+        const segMin = busSegMin(e, t, busKmh);
         let newT, depT = null, board = false;
         if (ctx === nctx) { newT = t + segMin; }
         else {
           const tt = (BTT.get(e.routeIdx) || {})[day] || BTT_DEFAULT;
-          const t0 = Math.max(t, tt.first);
-          if (t0 > tt.last) continue;
-          const waitMin = tt.gap / 2;
+          depT = busDep(tt, t);
+          if (depT == null) continue;             // route done for the day
+          const waitMin = depT - t;
+          if (waitMin > 45) continue;             // don't plan a 45+ min wait
           board = true;
-          depT = t0 + waitMin;
           newT = depT + segMin;
-          if (newT - tt.last > tt.gap * 1.5) continue;
+          if (newT > tt.last + tt.gap) continue;  // arrival past service end
         }
         if (newT - startMin > MAX_MIN) continue;
         let g2 = g + cost(newT - t, true);
+        /* penalty: full transfer penalty for street transfers; a same-stop
+           continuation onto another route (shared stop) costs much less */
         if (board && veh && veh !== nctx) g2 += penalty;
         const nk = 'b' + e.to + '|' + nctx;
         if (g2 < (best.get(nk) ?? Infinity)) {
           best.set(nk, g2);
           PREV.set(nk, { key:'b'+e.to, t:newT, g:g2, ctx:nctx, prev:k,
-            step: { mode:'bus', routeIdx:e.routeIdx, board, depT, min: segMin,
+            step: { mode:'bus', routeIdx:e.routeIdx, board, depT, min: newT - t,
+              waitMin: board ? Math.max(0, Math.round(depT - t)) : 0,
               fromCode: code, toCode: e.to } });
           pq.push(g2, nk);
         }
       }
-      /* walk out: to metro / nearby bus stops */
+      /* walk out: to metro / nearby bus stops / nearby metro on OTHER line */
       const walkOut = [];
       for (const tr of TR.b2m.get(code) || [])
         walkOut.push({ key:'m'+tr.mid, meters: tr.meters, st: M.byId.get(tr.mid), t:'metro' });
@@ -882,12 +938,15 @@ function planRoute(origin, dest, opts) {
           if (arr == null) continue;
           newT = arr;
         } else {
-          depT = t + 4; newT = t + 4 + e.time;
+          depT = t + metroWaitMin; newT = t + metroWaitMin + e.time;
         }
         if (newT - startMin > MAX_MIN || newT < t) continue;
         const board = ctx !== nctx;
         let g2 = g + cost(newT - t, false);
-        if (board && veh && veh !== nctx) g2 += penalty;
+        /* same-station line switch: platform-to-platform, not a street
+           transfer — apply a small fixed cost, not the full penalty */
+        if (board && veh && veh !== nctx)
+          g2 += (ctx.startsWith('m:') || ctx === 'start') ? Math.min(penalty, 3) : penalty;
         const nk = 'm' + e.to + '|' + nctx;
         if (g2 < (best.get(nk) ?? Infinity)) {
           best.set(nk, g2);
@@ -898,6 +957,7 @@ function planRoute(origin, dest, opts) {
           pq.push(g2, nk);
         }
       }
+      /* walk out: to bus, and to nearby metro stations of OTHER lines */
       for (const tr of TR.m2b.get(id) || []) {
         const bs = B.byCode.get(tr.bcode);
         if (!bs) continue;
@@ -910,6 +970,20 @@ function planRoute(origin, dest, opts) {
           PREV.set(nk, { key:'b'+tr.bcode, t: t + wm, g:g2, ctx:nctx, prev:k,
             step: { mode:'walk', meters: tr.meters, min: wm, fromId: id,
               toSt: bs, toT:'bus' } });
+          pq.push(g2, nk);
+        }
+      }
+      for (const w of M2M_WALK.get(id) || []) {
+        if (!m2mUseful(id, w.id)) continue;
+        const wm = walkMinOf(w.meters);
+        const nctx = 'w:' + (veh || 'null');
+        const nk = 'm' + w.id + '|' + nctx;
+        const g2 = g + cost(wm, false) + 2;   // walk + station re-entry buffer
+        if (g2 < (best.get(nk) ?? Infinity)) {
+          best.set(nk, g2);
+          PREV.set(nk, { key:'m'+w.id, t: t + wm, g:g2, ctx:nctx, prev:k,
+            step: { mode:'walk', meters: w.meters, min: wm, fromId: id,
+              toSt: M.byId.get(w.id), toT:'metro' } });
           pq.push(g2, nk);
         }
       }
@@ -931,7 +1005,10 @@ function buildRoute(fin, startMin, dest) {
   let cur = null;
   const sameLeg = (L, s) =>
     s.mode === 'bus' ? (L.type === 'bus' && L.routeIdx === s.routeIdx) :
-    s.mode === 'metro' ? (L.type === 'metro' && L.line === s.line) : false;
+    s.mode === 'metro' ? (L.type === 'metro' && L.line === s.line &&
+      /* same line AND continuing in the same direction (from ≠ terminal) */
+      (!L.ids.length || L.ids[L.ids.length-1] === s.fromId)) :
+    false;
 
   for (const st of steps) {
     const s = st.step;
@@ -1033,21 +1110,34 @@ function planAll(origin, dest, opts) {
     { key:'fastest', label:'سریع‌ترین' },
     { key:'least_transfers', label:'کمترین تعویض' },
     { key:'metro_first', label:'مترومحور' },
+    /* 4th pass with a big transfer penalty surfaces a low-walk /
+     fewer-stops alternative that the fastest search never shows */
+    { key:'alt', label:'مسیر جایگزین', penalty: 26 },
   ];
   const seen = new Set();
+  let walkOnly = null; // pure-walk route between the two nodes (valid option!)
   for (const m of modes) {
-    const r = planRoute(origin, dest, Object.assign({}, opts, { mode: m.key }));
+    const o2 = Object.assign({}, opts, { mode: m.key });
+    if (m.penalty != null) o2.transferPenalty = m.penalty;
+    const r = planRoute(origin, dest, o2);
     if (!r) continue;
     const sig = r.legs.filter(l => l.type !== 'walk')
       .map(l => l.type + ':' + (l.type === 'bus' ? l.routeIdx : l.line)).join('>');
-    if (!sig) continue;
+    if (!sig) {                     // no vehicle at all → genuine walk-only route
+      if (!walkOnly) {
+        walkOnly = r;
+        walkOnly.tag = 'walk'; walkOnly.label = 'پیاده‌روی مستقیم';
+        options.push(walkOnly);
+      }
+      continue;
+    }
     if (seen.has(sig)) continue;
     seen.add(sig);
     r.tag = m.key; r.label = m.label;
     options.push(r);
   }
   options.sort((a, b) => a.totalMin - b.totalMin);
-  return options.slice(0, 4);
+  return options.slice(0, 5);
 }
 
 window.__TY.planRoute = planRoute;
