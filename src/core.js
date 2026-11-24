@@ -236,10 +236,14 @@ const FARES = {
   brt:   { base: 2750, per5km: 600, includeKm: 5 },         // ≤5km then +600/5km
   bus:   { base: 3200, per25km: 800, includeKm: 2.5 },      // ≤2.5km then +800/2.5km
 };
-/* rough Snapp/Tapsi estimate (dynamic pricing; honest ±40% band) */
+/* rough Snapp/Tapsi estimate — formula mirrors the official pricing
+   description (base entry + per-km + per-min, then dynamic band).
+   Their real APIs (app.snapp.taxi newprice / api.tapsi.cab ride/preview)
+   require a logged-in passenger token and are not public, so this stays an
+   honest labeled estimate. */
 function rideHailEstimate(roadKm, min) {
-  const base = 18000, perKm = 6500, perMin = 900;
-  const mid = base + perKm * roadKm + perMin * min / 4;
+  const base = 28000, perKm = 6500, perMin = 550;
+  const mid = base + perKm * roadKm + perMin * min;
   return { low: Math.round(mid * .65 / 1000) * 1000,
            mid: Math.round(mid / 1000) * 1000,
            high: Math.round(mid * 1.4 / 1000) * 1000 };

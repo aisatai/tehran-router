@@ -261,3 +261,37 @@ body{min-height:100dvh; overscroll-behavior-y:none}
   #app{max-width:1080px; margin-inline:auto; width:100%}
   #view-plan .card.form-card{max-width:640px}
 }
+
+/* ---------- lines chart view ---------- */
+.lines-controls{display:flex; gap:8px; margin:10px 0 8px; flex-wrap:wrap}
+.chips-wrap{display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 4px}
+.bl-chip{padding:5px 10px; font-size:.78rem; border-radius:8px; cursor:pointer;
+  background:var(--bg2); color:var(--txt); border:1px solid var(--line)}
+.bl-chip.active{background:var(--accent); color:#08131f; border-color:transparent}
+#lines-canvas-wrap{background:var(--bg2); border-radius:14px; margin-top:10px;
+  overflow:hidden; touch-action:pan-x pan-y}
+#lines-svg{width:100%; height:min(62vh, 560px); display:block}
+.lines-legend{display:flex; flex-wrap:wrap; gap:5px 10px; margin-top:8px; font-size:.75rem; color:var(--muted)}
+.lines-legend .lg{display:inline-flex; align-items:center; gap:5px}
+.lines-legend .sw{width:14px; height:4px; border-radius:2px; display:inline-block}
+.lg-station{cursor:pointer}
+.lg-station:hover{color:var(--txt)}
+
+/* ---------- favorites view ---------- */
+.fav-autoswitch{display:flex; align-items:center; gap:8px; margin:10px 0;
+  font-size:.85rem; color:var(--txt)}
+.fav-list{display:flex; flex-direction:column; gap:10px; margin-top:8px}
+.fav-item{background:var(--bg2); border-radius:14px; padding:12px 14px;
+  display:flex; flex-direction:column; gap:7px}
+.fav-head{display:flex; align-items:flex-start; gap:8px}
+.fav-head .fx{flex:1; min-width:0}
+.fav-head b{font-size:.95rem}
+.fav-head .sub{font-size:.75rem; color:var(--muted); margin-top:2px}
+.fav-fac{display:flex; flex-wrap:wrap; gap:4px; margin-top:2px}
+.fav-fac span{background:var(--bg3, rgba(255,255,255,.05)); border-radius:6px;
+  padding:2px 7px; font-size:.68rem; color:var(--muted)}
+.fav-btns{display:flex; gap:6px; flex-wrap:wrap}
+.fav-eta{margin-top:4px}
+.fav-refreshed{font-size:.7rem; color:var(--muted)}
+.fav-empty{padding:26px 14px; text-align:center; color:var(--txt)}
+.bl-group{width:100%; font-size:.72rem; color:var(--muted); margin:6px 2px 2px}

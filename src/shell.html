@@ -23,6 +23,8 @@
     <nav id="tabs" role="tablist">
       <button class="tab active" data-view="plan" role="tab">مسیریابی</button>
       <button class="tab" data-view="map" role="tab">نقشه</button>
+      <button class="tab" data-view="lines" role="tab">خطوط</button>
+      <button class="tab" data-view="favorites" role="tab">علاقه‌مندی‌ها</button>
       <button class="tab" data-view="settings" role="tab">تنظیمات</button>
     </nav>
   </header>
@@ -91,6 +93,44 @@
         </div>
         <div id="map-popup" class="map-popup hidden"></div>
         <div id="map-hint" class="map-hint">برای انتخاب، روی نقشه ضربه بزنید</div>
+      </div>
+    </section>
+
+    <!-- ============ LINES (network chart) ============ -->
+    <section id="view-lines" class="view" aria-label="خطوط">
+      <div class="card">
+        <h2>🗺 چارت شبکه خطوط</h2>
+        <div class="lines-controls">
+          <div class="seg" id="lines-mode">
+            <button data-v="metro" class="active">مترو</button>
+            <button data-v="bus">اتوبوس</button>
+            <button data-v="combined">ترکیبی</button>
+          </div>
+        </div>
+        <div id="bus-line-picker" class="hidden">
+          <label class="small muted">انتخاب خط اتوبوس:</label>
+          <div id="bus-line-chips" class="chips-wrap"></div>
+        </div>
+        <div id="lines-canvas-wrap">
+          <svg id="lines-svg" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+        <div id="lines-legend" class="lines-legend"></div>
+        <p class="muted small" id="lines-info"></p>
+      </div>
+    </section>
+
+    <!-- ============ FAVORITES ============ -->
+    <section id="view-favorites" class="view" aria-label="علاقه‌مندی‌ها">
+      <div class="card">
+        <h2>⭐ ایستگاه‌های علاقه‌مندی</h2>
+        <p class="muted small">هر ایستگاه را از پاپ‌آپ نقشه یا چارت خطوط با ⭐ اضافه کنید. زمان رسیدن زنده هر ۲ دقیقه به‌روزرسانی می‌شود.</p>
+        <label class="fav-autoswitch"><input type="checkbox" id="fav-auto" checked>
+          به‌روزرسانی خودکار زنده (هر ۲ دقیقه)</label>
+        <div id="fav-list" class="fav-list"></div>
+      </div>
+      <div id="fav-empty" class="fav-empty hidden">
+        <div>هنوز ایستگاهی اضافه نکرده‌اید.</div>
+        <div class="muted small">ایستگاه‌ها را از تب نقشه یا خطوط با ⭐ ثبت کنید؛ اینجا زمان رسیدن زنده‌شان را دنبال کنید.</div>
       </div>
     </section>
 

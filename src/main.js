@@ -239,9 +239,9 @@ function taxiCard() {
       <span class="fare-band">(بازه ${faDigits(est.low.toLocaleString('fa-IR'))} تا ${faDigits(est.high.toLocaleString('fa-IR'))} — قیمت‌گذاری پویا)</span>
       ${transitFare != null ? ` · حمل‌ونقل عمومی همین مسیر: <b>${faDigits(transitFare.toLocaleString('fa-IR'))} تومان</b>` : ''}</div>
     <div class="taxi-links">
-      <a class="chip" href="https://snapp.ir/apps/ride-hailing?origin=${c1[1]},${c1[0]}&destination=${c2[1]},${c2[0]}" target="_blank" rel="noopener">اسنپ 🚗</a>
-      <a class="chip" href="https://app.tapsi.ir/index.html?pickup=${c1[1]},${c1[0]}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی 🚕</a>
-      <span class="taxi-note">درخواست با مختصات پیش‌فرض در اپ اصلی — قیمت نهایی در اپ نمایش داده می‌شود.</span>
+      <a class="chip" href="https://app.snapp.taxi/?lat=${c1[1]}&lng=${c1[0]}&dlat=${c2[1]}&dlng=${c2[0]}" target="_blank" rel="noopener">اسنپ 🚗 (قیمت نهایی در اپ)</a>
+      <a class="chip" href="https://app.tapsi.ir/index.html?pickup=${c1[1]},${c1[0]}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی 🚕 (قیمت نهایی در اپ)</a>
+      <span class="taxi-note">برآورد بر پایه فرمول رسمی (ورودی + مسافت + زمان) است؛ قیمت لحظه‌ای هر دو سرویس پویاست و API عمومی برای استعلام بی‌حساب منتشر نکرده‌اند — قیمت دقیق را پس از انتقال به اپ رسمی می‌بینید.</span>
     </div>`;
   return card;
 }
@@ -314,9 +314,9 @@ function firstMileCard(o) {
         <span class="fare-band">(بازه ${faDigits(est.low.toLocaleString('fa-IR'))}–${faDigits(est.high.toLocaleString('fa-IR'))})</span></div>
     </div>
     <div class="taxi-links">
-      <a class="chip" href="https://snapp.ir/apps/ride-hailing?origin=${c1[1]},${c1[0]}&destination=${board.lat},${board.lon}" target="_blank" rel="noopener">درخواست اسنپ 🚗</a>
-      <a class="chip" href="https://app.tapsi.ir/index.html?pickup=${c1[1]},${c1[0]}&drop=${board.lat},${board.lon}" target="_blank" rel="noopener">درخواست تپسی 🚕</a>
-      <span class="taxi-note">با ${faDigits(tMin)} دقیقه صرفه‌جویی نسبت به پیاده‌روی${tMin >= walkMin ? '' : ''} — مقصد از پیش روی ایستگاه تنظیم شده.</span>
+      <a class="chip" href="https://app.snapp.taxi/?lat=${c1[1]}&lng=${c1[0]}&dlat=${board.lat}&dlng=${board.lon}" target="_blank" rel="noopener">اسنپ 🚗</a>
+      <a class="chip" href="https://app.tapsi.ir/index.html?pickup=${c1[1]},${c1[0]}&drop=${board.lat},${board.lon}" target="_blank" rel="noopener">تپسی 🚕</a>
+      <span class="taxi-note">برآورد بر پایه فرمول رسمی است؛ قیمت لحظه‌ای پویاست و API عمومی ندارد — قیمت دقیق را در اپ رسمی می‌بینید.</span>
     </div>`;
   return card;
 }
@@ -772,15 +772,22 @@ function buildMapBase() {
   world.id = 'world'; map.world = world;
   svg.appendChild(world);
 
-  /* bus dots (hidden by default) */
+  /* bus dots (hidden by default — interactive when shown) */
   const busLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   busLayer.id = 'busLayer'; busLayer.style.display = 'none';
   for (const s of B.list) {
     const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     c.setAttribute('cx', s.lon); c.setAttribute('cy', -s.lat);
     c.setAttribute('r', 0.0035); c.setAttribute('fill', '#5a6b8c'); c.setAttribute('fill-opacity', '0.65');
+    c.dataset.bcode = s.code;
     busLayer.appendChild(c);
   }
+  busLayer.addEventListener('click', e => {
+    const t = e.target.closest('circle[data-bcode]'); if (!t) return;
+    e.stopPropagation();
+    const s = B.byCode.get(+t.dataset.bcode);
+    if (s) showBusStationPopup(s);
+  });
   world.appendChild(busLayer);
 
   /* metro lines */
@@ -863,6 +870,7 @@ function showStationPopup(s) {
     const L = LID2LINE.get(lid); if (!L) return '';
     return `<span class="linebadge" style="background:${lineColor(L.name)}">${faDigits(L.number)}</span>`;
   }).join(' ');
+  const favBtn = window.__TY.isFav && window.__TY.isFav('metro', s.id) ? '⭐ علاقه‌مندی ✕' : '⭐ علاقه‌مندی';
   pop.innerHTML = `<h3>${escapeHtml(s.name)}</h3>
     <div class="sub">${lineBadges} ${s.nameEn ? '· ' + escapeHtml(s.nameEn) : ''}</div>
     ${s.address ? `<div class="sub">${escapeHtml(s.address)}</div>` : ''}
@@ -872,9 +880,15 @@ function showStationPopup(s) {
       <button class="chip" id="pop-origin">🎯 مبدأ</button>
       <button class="chip" id="pop-dest">🏁 مقصد</button>
       <button class="chip" id="pop-live">⏱ زنده</button>
+      <button class="chip" id="pop-fav">${favBtn}</button>
       <button class="chip" id="pop-close">بستن</button>
     </div>`;
   $('#pop-close').addEventListener('click', () => pop.classList.add('hidden'));
+  const favEl = $('#pop-fav');
+  if (favEl) favEl.addEventListener('click', () => {
+    const added = window.__TY.toggleFav('metro', s.id);
+    favEl.textContent = added ? '⭐ علاقه‌مندی ✕' : '⭐ علاقه‌مندی';
+  });
   $('#pop-live').addEventListener('click', async () => {
     const box = $('#pop-eta');
     if (!box) return;
@@ -894,6 +908,61 @@ function showStationPopup(s) {
   });
   $('#pop-dest').addEventListener('click', () => {
     setOD('dest', { kind:'node', nodeKey:'m'+s.id, label: s.name + ' (مترو)' });
+    pop.classList.add('hidden'); placeMarker('dest');
+    document.querySelector('.tab[data-view="plan"]').click();
+  });
+}
+
+/* bus-station popup: same affordances as metro (origin/dest/live/favorite) */
+function showBusStationPopup(s) {
+  const pop = $('#map-popup');
+  if (!pop) return;
+  pop.classList.remove('hidden');
+  /* routes passing through this stop (for context) */
+  const routesHere = new Set();
+  for (const e of B.edges.get(s.code) || []) routesHere.add(e.routeIdx);
+  let routesTxt = '';
+  if (routesHere.size) {
+    const codes = [...routesHere].slice(0, 8).map(i => {
+      const r = DATA.bus.routes[i]; return r ? faDigits(String(r[1])) : '';
+    }).filter(Boolean);
+    routesTxt = codes.length ? `<div class="sub">خطوط: ${codes.join('، ')}</div>` : '';
+  }
+  const favBtn = window.__TY.isFav && window.__TY.isFav('bus', s.code) ? '⭐ علاقه‌مندی ✕' : '⭐ علاقه‌مندی';
+  pop.innerHTML = `<h3>🚌 ${escapeHtml(s.name)}</h3>
+    ${routesTxt}
+    <div id="pop-eta" class="eta-box"></div>
+    <div class="row">
+      <button class="chip" id="pop-origin">🎯 مبدأ</button>
+      <button class="chip" id="pop-dest">🏁 مقصد</button>
+      <button class="chip" id="pop-live">⏱ زنده</button>
+      <button class="chip" id="pop-fav">${favBtn}</button>
+      <button class="chip" id="pop-close">بستن</button>
+    </div>`;
+  $('#pop-close').addEventListener('click', () => pop.classList.add('hidden'));
+  const favEl = $('#pop-fav');
+  if (favEl) favEl.addEventListener('click', () => {
+    const added = window.__TY.toggleFav('bus', s.code);
+    favEl.textContent = added ? '⭐ علاقه‌مندی ✕' : '⭐ علاقه‌مندی';
+  });
+  $('#pop-live').addEventListener('click', async () => {
+    const box = $('#pop-eta');
+    box.innerHTML = '<div class="eta-loading">در حال دریافت…</div>';
+    const rows = await fetchLiveETA({ kind:'bus', code: s.code });
+    box.innerHTML = '';
+    if (!rows || !rows.length) {
+      box.innerHTML = '<div class="eta-loading">زمان زنده‌ای گزارش نشد (آفلاین؟)</div>';
+      return;
+    }
+    rows.forEach(r => box.appendChild(r));
+  });
+  $('#pop-origin').addEventListener('click', () => {
+    setOD('origin', { kind:'node', nodeKey:'b'+s.code, label: s.name + ' (اتوبوس)' });
+    pop.classList.add('hidden'); placeMarker('origin');
+    document.querySelector('.tab[data-view="plan"]').click();
+  });
+  $('#pop-dest').addEventListener('click', () => {
+    setOD('dest', { kind:'node', nodeKey:'b'+s.code, label: s.name + ' (اتوبوس)' });
     pop.classList.add('hidden'); placeMarker('dest');
     document.querySelector('.tab[data-view="plan"]').click();
   });
@@ -1098,6 +1167,8 @@ function init() {
   setPickMode('origin');
   syncTimeMode();
   renderSaved();
+  if (window.__TY.initLinesView) window.__TY.initLinesView();
+  if (window.__TY.initFavs) window.__TY.initFavs();
   $('#data-info').innerHTML =
     `ایستگاه مترو: <b>${faDigits(M.list.length)}</b> · خط/شاخه مترو: <b>${faDigits(DATA.metro.lines.length)}</b>` +
     ` · ایستگاه اتوبوس: <b>${faDigits(B.list.length)}</b> · مسیر اتوبوس: <b>${faDigits(DATA.bus.routes.length)}</b>` +

@@ -21,10 +21,8 @@ def b64(p):
 def main():
     shell = (APP / "shell.html").read_text(encoding="utf-8")
     css = (APP / "app.css").read_text(encoding="utf-8")
-    core = (APP / "core.js").read_text(encoding="utf-8")
-    router = (APP / "router.js").read_text(encoding="utf-8")
-    mainjs = (APP / "main.js").read_text(encoding="utf-8")
-    appjs = core + "\n" + router + "\n" + mainjs
+    parts = ["core.js", "router.js", "lines.js", "favorites.js", "main.js"]
+    appjs = "\n".join((APP / p).read_text(encoding="utf-8") for p in parts)
 
     fonts = f"""<style>
 @font-face {{font-family:Vazirmatn;font-weight:400;font-display:swap;
