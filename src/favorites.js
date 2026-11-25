@@ -5,8 +5,10 @@ const FAV_INTERVAL_MS = 2 * 60 * 1000;   // user-requested: every 2 minutes
 const FAV_STATE = { timer: null };
 
 function getFavs() {
-  try { return JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); }
-  catch (e) { return []; }
+  try {
+    const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+    return Array.isArray(v) ? v.filter(f => f && f.kind && f.id != null) : [];
+  } catch (e) { return []; }
 }
 function setFavs(a) { localStorage.setItem(FAV_KEY, JSON.stringify(a)); }
 function isFav(kind, id) {

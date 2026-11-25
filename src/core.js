@@ -19,7 +19,9 @@ function hav(a, b, c, d) { // (lat1,lon1,lat2,lon2) meters
   return 2*R*Math.asin(Math.sqrt(Math.sin(dp/2)**2 + Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2));
 }
 function norm(s) {
-  return String(s || '').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/ۀ|ة/g,'ه')
+  return String(s || '')
+    .replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/ۀ|ة/g,'ه')
+    .replace(/[أإ]/g,'ا').replace(/ؤ/g,'و')
     .replace(/[\u200c\u200f\u200e]/g,'').replace(/\s+/g,' ').trim();
 }
 /* gregorian (Date) -> jalali [jy,jm,jd] */

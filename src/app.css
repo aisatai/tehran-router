@@ -57,9 +57,10 @@ body{min-height:100dvh; overscroll-behavior-y:none}
 
 .time-row{display:flex; align-items:flex-end; justify-content:space-between; gap:10px; margin-top:12px; flex-wrap:wrap}
 .time-row label{display:flex; flex-direction:column; gap:5px; font-size:.8rem; color:var(--muted)}
-.time-inputs{display:flex; gap:6px; align-items:center}
+.time-inputs{display:flex; gap:6px; align-items:center; flex-wrap:wrap; min-width:0}
 .time-inputs input{background:var(--bg2); color:var(--txt); border:1px solid var(--line);
-  border-radius:9px; padding:6px 8px; font:inherit; font-size:.85rem; color-scheme:dark}
+  border-radius:9px; padding:6px 8px; font:inherit; font-size:.85rem; color-scheme:dark;
+  min-width:0; flex:1 1 auto}
 .chip{background:var(--card2); border:1px solid var(--line); color:var(--txt);
   border-radius:999px; padding:5px 13px; font:inherit; font-size:.8rem; cursor:pointer}
 .chip.active{background:var(--accent); color:#06222e; border-color:var(--accent); font-weight:700}

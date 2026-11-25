@@ -326,13 +326,59 @@ function legPoints(L) {
     .map(s => [s.lon, s.lat]);
   return (L.ids || []).map(id => M.byId.get(id)).filter(Boolean).map(s => [s.lon, s.lat]);
 }
+/* first departure (metro or bus) from stations near the origin, from embedded timetables */
+function earliestDepartureNear(origin, day, afterMin) {
+  if (!origin) return null;
+  let lat, lon;
+  if (origin.kind === 'point') { lat = origin.lat; lon = origin.lon; }
+  else {
+    const c = nodeCoord(origin);   /* returns [lon, lat] */
+    if (!c) return null;
+    lon = c[0]; lat = c[1];
+  }
+  let best = null;
+  /* metro: scan direction timetables */
+  for (const [, d] of Object.entries(TT[day] || {})) {
+    for (const hit of nearby(lat, lon, 1200, 'metro')) {
+      const idx = d.ids.indexOf(hit.s.id);
+      if (idx < 0) continue;
+      for (const [t] of (d.dep[idx] || [])) {
+        if (t >= afterMin && (best == null || t < best)) best = t;
+      }
+    }
+  }
+  /* bus: BTT first-departure heuristic via first-trip start (per route) */
+  if (best == null) {
+    for (const rIdx of (RAW.bus.routes || []).keys()) {
+      const chain = (typeof busRouteChain === 'function' ? busRouteChain(rIdx) : null) || [];
+      if (!chain.length) continue;
+      const near = chain.some(s => hav(lat, lon, s.lat, s.lon) <= 1200);
+      if (!near) continue;
+      const tt = (BTT && BTT.get(rIdx)) || (BTT && BTT.get(String(rIdx))) || null;
+      if (!tt) continue;
+      const first = tt.first;
+      if (first >= afterMin && (best == null || first < best)) best = first;
+    }
+  }
+  return best;
+}
+
 function renderResults(msTaken, note) {
   const box = $('#results'); box.innerHTML = '';
   if (!state.options.length) {
+    /* smart hint: when did the first train leave today? */
+    let serviceHint = '';
+    if (TIME_MODE !== 'arr') {
+      const t = chosenStart(), day = chosenDay();
+      const firstMin = earliestDepartureNear(state.origin, day, t);
+      if (firstMin != null && firstMin > t) {
+        serviceHint = `<br>بر اساس جدول زمان‌بندی، نزدیک‌ترین حرکت قطار/اتوبوس از اطراف مبدأ ساعت <b>${fmtHM(firstMin)}</b> است — می‌توانید همان ساعت را امتحان کنید.`;
+      }
+    }
     box.appendChild(el('div', 'res-empty',
       note === 'no_service'
         ? 'با حمل‌ونقل عمومی نمی‌توان تا این ساعت به مقصد رسید.<br>ساعت رسیدن دیرتری را امتحان کنید، یا همین مسیر را در حالت «ساعت حرکت» ببینید.'
-        : 'مسیری با وسایل نقلیه عمومی یافت نشد.<br>شاید سرویس در این ساعت فعال نیست — ساعت دیگری را امتحان کنید، یا شعاع دسترسی را در تنظیمات بیشتر کنید.'));
+        : 'مسیری با وسایل نقلیه عمومی یافت نشد.<br>شاید سرویس در این ساعت فعال نیست — ساعت دیگری را امتحان کنید، یا شعاع دسترسی را در تنظیمات بیشتر کنید.' + serviceHint));
     return;
   }
   /* arrival-mode note: latest departure for the desired arrival time */
@@ -496,6 +542,41 @@ function renderTimeline(o) {
     tl.appendChild(g);
   });
   box.appendChild(tl);
+}
+
+/* ---------- offline fallback: next scheduled trains from embedded timetable ---------- */
+function scheduledNextTrains(s) {
+  /* current time + today type (same rule the planner uses) */
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const day = chosenDay ? chosenDay() : 'sat_wed';
+  const rows = [];
+  const seen = new Set();
+  for (const [key, d] of Object.entries(TT[day] || {})) {
+    const idx = d.ids.indexOf(s.id);
+    if (idx < 0) continue;
+    /* destination = terminus of this direction */
+    const dest = M.byId.get(d.ids[d.ids.length - 1]);
+    /* find next 2 departures for this station */
+    const arr = d.dep[idx] || [];
+    let shown = 0;
+    for (const [t] of arr) {
+      if (t < nowMin - 5) continue;   // already departed (5-min grace)
+      const dst = dest ? 'به ' + dest.name : '';
+      const dk = key + '|' + t;
+      if (seen.has(dk)) continue; seen.add(dk);
+      const row = el('div', 'eta-row');
+      const lineName = key.split('_')[0];
+      const L = LID2LINE.get(LID_BY_NAME.get(lineName)) || {};
+      row.innerHTML = `<span class="linebadge" style="background:${lineColor(lineName)}">🚇 ${faDigits(L.number || '')}</span>
+        <span class="eta-dir">${escapeHtml(dst)}</span>
+        <b class="eta-min">${t === nowMin ? 'همین حالا' : 'ساعت ' + fmtHM(t)}</b>`;
+      rows.push(row);
+      if (++shown >= 2) break;
+    }
+  }
+  rows.sort((a, b) => a.textContent > b.textContent ? 1 : -1);
+  return rows.slice(0, 6);
 }
 
 /* ---------- live ETA (online feature, graceful offline) ---------- */
@@ -697,8 +778,10 @@ function mapPickToQuery(lat, lon) {
 /* saved routes (⭐ مسیرهای منتخب) */
 const SAVED_KEY = 'ty_saved';
 function getSaved() {
-  try { return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]'); }
-  catch (e) { return []; }
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+    return Array.isArray(v) ? v.filter(it => it && it.origin && it.dest) : [];
+  } catch (e) { return []; }
 }
 function renderSaved() {
   const card = $('#saved-card'), list = $('#saved-list');
@@ -871,15 +954,18 @@ function showStationPopup(s) {
     return `<span class="linebadge" style="background:${lineColor(L.name)}">${faDigits(L.number)}</span>`;
   }).join(' ');
   const favBtn = window.__TY.isFav && window.__TY.isFav('metro', s.id) ? '⭐ علاقه‌مندی ✕' : '⭐ علاقه‌مندی';
+  const hasEta = !!(DATA.metro.eta && DATA.metro.eta[s.id]);
   pop.innerHTML = `<h3>${escapeHtml(s.name)}</h3>
     <div class="sub">${lineBadges} ${s.nameEn ? '· ' + escapeHtml(s.nameEn) : ''}</div>
     ${s.address ? `<div class="sub">${escapeHtml(s.address)}</div>` : ''}
     ${s.facilities && s.facilities.length ? `<div class="fac">${s.facilities.map(f => `<span>${escapeHtml(f)}</span>`).join('')}</div>` : ''}
-    ${DATA.metro.eta && DATA.metro.eta[s.id] ? '<div id="pop-eta" class="eta-box"></div>' : ''}
+    <div id="pop-eta" class="eta-box${hasEta ? '' : ' hidden'}"></div>
     <div class="row">
       <button class="chip" id="pop-origin">🎯 مبدأ</button>
       <button class="chip" id="pop-dest">🏁 مقصد</button>
-      <button class="chip" id="pop-live">⏱ زنده</button>
+      ${hasEta
+        ? '<button class="chip" id="pop-live">⏱ زنده</button>'
+        : '<button class="chip" id="pop-live" title="این ایستگاه در سرویس آنلاین زنده پوشش ندارد — جدول زمان‌بندی برنامه در خود اپ نمایش می‌شود">⏱ زنده (پوشش ندارد)</button>'}
       <button class="chip" id="pop-fav">${favBtn}</button>
       <button class="chip" id="pop-close">بستن</button>
     </div>`;
@@ -891,7 +977,19 @@ function showStationPopup(s) {
   });
   $('#pop-live').addEventListener('click', async () => {
     const box = $('#pop-eta');
-    if (!box) return;
+    if (!hasEta) {
+      box.classList.remove('hidden');
+      /* offline fallback: next scheduled trains from the embedded timetable */
+      box.innerHTML = '<div class="eta-loading">در حال محاسبه از جدول زمان‌بندی…</div>';
+      const rows = scheduledNextTrains(s);
+      box.innerHTML = '';
+      if (!rows || !rows.length) {
+        box.innerHTML = '<div class="eta-loading">جدولی برای این ایستگاه در دسترس نیست</div>';
+        return;
+      }
+      rows.forEach(r => box.appendChild(r));
+      return;
+    }
     box.innerHTML = '<div class="eta-loading">در حال دریافت…</div>';
     const rows = await fetchLiveETA({ kind:'metro', id: s.id });
     box.innerHTML = '';
@@ -1065,7 +1163,7 @@ function initPanZoom() {
     if (pinch && pointers.size === 2) {
       const pts = [...pointers.values()];
       const d = Math.hypot(pts[0][0]-pts[1][0], pts[0][1]-pts[1][1]);
-      const ns = Math.min(60, Math.max(0.8, pinch.scale * d / pinch.d));
+      const ns = Math.min(24, Math.max(0.8, pinch.scale * d / pinch.d));
       applyZoom(ns);
     } else if (drag) {
       const rect = svg.getBoundingClientRect();
@@ -1101,7 +1199,7 @@ function initPanZoom() {
   });
 }
 function applyZoom(ns) {
-  map.scale = Math.min(60, Math.max(0.8, ns));
+  map.scale = Math.min(24, Math.max(0.8, ns));   // 24× max: beyond this stations pixel-split
   applyTransform();
 }
 function applyTransform() {
@@ -1160,6 +1258,20 @@ $('#btn-reset-settings').addEventListener('click', () => {
 });
 
 /* ---------- init ---------- */
+/* hash deep-links: #plan #map #lines #favorites #settings */
+function initHashRouting() {
+  const views = ['plan','map','lines','favorites','settings'];
+  const apply = () => {
+    const h = (location.hash || '').replace('#','').toLowerCase();
+    if (views.includes(h)) {
+      const btn = document.querySelector('.tab[data-view="' + h + '"]');
+      if (btn) btn.click();
+    }
+  };
+  window.addEventListener('hashchange', apply);
+  apply();
+}
+
 function init() {
   initDateTime();
   updateODFields();
@@ -1169,6 +1281,7 @@ function init() {
   renderSaved();
   if (window.__TY.initLinesView) window.__TY.initLinesView();
   if (window.__TY.initFavs) window.__TY.initFavs();
+  initHashRouting();
   $('#data-info').innerHTML =
     `ایستگاه مترو: <b>${faDigits(M.list.length)}</b> · خط/شاخه مترو: <b>${faDigits(DATA.metro.lines.length)}</b>` +
     ` · ایستگاه اتوبوس: <b>${faDigits(B.list.length)}</b> · مسیر اتوبوس: <b>${faDigits(DATA.bus.routes.length)}</b>` +
