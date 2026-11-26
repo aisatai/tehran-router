@@ -21,7 +21,7 @@ def b64(p):
 def main():
     shell = (APP / "shell.html").read_text(encoding="utf-8")
     css = (APP / "app.css").read_text(encoding="utf-8")
-    parts = ["core.js", "router.js", "lines.js", "favorites.js", "main.js"]
+    parts = ["core.js", "router.js", "lines.js", "favorites.js", "fare.js", "main.js"]
     appjs = "\n".join((APP / p).read_text(encoding="utf-8") for p in parts)
 
     fonts = f"""<style>

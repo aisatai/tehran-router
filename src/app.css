@@ -296,3 +296,12 @@ body{min-height:100dvh; overscroll-behavior-y:none}
 .fav-refreshed{font-size:.7rem; color:var(--muted)}
 .fav-empty{padding:26px 14px; text-align:center; color:var(--txt)}
 .bl-group{width:100%; font-size:.72rem; color:var(--muted); margin:6px 2px 2px}
+
+/* live ride-hail fare rows (fare.js) */
+.fare-live-row{display:flex; gap:7px; margin-top:8px; flex-wrap:wrap; align-items:center}
+.fare-live-row .fl-label{font-size:.78rem; color:var(--muted)}
+.fare-live-row .fl-btn b{min-width:4.2em; display:inline-block; text-align:center}
+.fare-live-row .fl-btn.ok b{color:#0a7d4b}
+.fare-live-row.loading .fl-btn{opacity:.55}
+.fare-live-row .fl-note{font-size:.68rem; color:var(--muted); flex-basis:100%}
+#card-ride-tokens input{background:var(--bg); border:1px solid var(--line); border-radius:var(--r); padding:7px 9px; color:var(--fg); font-size:.8rem}

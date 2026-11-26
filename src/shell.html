@@ -171,6 +171,30 @@
           </div>
         </div>
       </div>
+      <div class="card" id="card-ride-tokens">
+        <h2>🚕 کرایه آنلاین اسنپ/تپسی (اختیاری)</h2>
+        <p class="muted small">قیمت لحظه‌ای اسنپ و تپسی فقط با توکن شخصی مسافر قابل استعلام است (API عمومی ندارند). توکن فقط روی همین دستگاه ذخیره می‌شود و به هیچ سروری فرستاده نمی‌شود. با پر کردن توکن، دکمه ↻ روی کارت‌های تاکسی قیمت واقعی را می‌گیرد.</p>
+        <div class="setting">
+          <label>توکن اسنپ (Bearer)</label>
+          <div class="row gap">
+            <input type="password" id="tok-snapp" placeholder="Bearer اسنپ — از app.snapp.taxi" autocomplete="off" style="flex:1;min-width:0">
+            <button class="chip" id="btn-tok-snapp">ذخیره</button>
+            <button class="chip" id="btn-tok-snapp-del">✕</button>
+          </div>
+        </div>
+        <div class="setting">
+          <label>توکن تپسی (token cookie)</label>
+          <div class="row gap">
+            <input type="password" id="tok-tapsi" placeholder="توکن تپسی — از app.tapsi.cab" autocomplete="off" style="flex:1;min-width:0">
+            <button class="chip" id="btn-tok-tapsi">ذخیره</button>
+            <button class="chip" id="btn-tok-tapsi-del">✕</button>
+          </div>
+        </div>
+        <p class="muted small">چطور توکن بگیرم؟ وب‌اپ <b>app.snapp.taxi</b> یا <b>app.tapsi.cab</b> را باز کنید، با شماره موبایل (کد پیامکی) وارد شوید، بعد در همان صفحه این دستور را در Console مرورگر اجرا کنید:<br>
+        <code style="direction:ltr">tapsi:</code> <code style="direction:ltr">document.cookie</code> → مقدار <code style="direction:ltr">token=…</code> را کپی کنید.<br>
+        <code style="direction:ltr">snapp:</code> <code style="direction:ltr">localStorage.getItem('token')</code> (یا کلیدهای <code style="direction:ltr">localStorage</code> شامل token) را کپی کنید.<br>
+        هر ~۱۴ روز توکن منقضی می‌شود و باید تازه شود.<br><b>محدودیت:</b> تپسی از داخل همین اپ آنلاین جواب می‌دهد (CORS آزاد)؛ API اسنپ از مرورگر مسدود است — قیمت اسنپ را با دکمه «اسنپ» در وب‌اپ رسمی ببینید.</p>
+      </div>
       <div class="card">
         <h2>درباره داده‌ها</h2>
         <p class="muted small" id="data-info"></p>
