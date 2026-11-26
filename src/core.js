@@ -11,6 +11,8 @@ const BRANCH_LABEL = { l1w:'شاخه باقرشهر/پرند', l4s:'شاخه م�
 
 /* ---------- utils ---------- */
 const faDigits = s => String(s).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+/* convert digits inside mixed text like «بيش از 12 دقيقه» */
+const faDigitsIfNum = s => String(s).replace(/\d+/g, d => faDigits(d));
 const pad2 = n => String(n).padStart(2, '0');
 const fmtHM = m => { m = Math.round(m); const h = Math.floor(m/60)%24, mm = m%60; return faDigits(pad2(h)+':'+pad2(mm)); };
 function hav(a, b, c, d) { // (lat1,lon1,lat2,lon2) meters

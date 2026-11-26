@@ -240,7 +240,7 @@ function taxiCard() {
       ${transitFare != null ? ` · حمل‌ونقل عمومی همین مسیر: <b>${faDigits(transitFare.toLocaleString('fa-IR'))} تومان</b>` : ''}</div>
     <div class="taxi-links">
       <a class="chip" href="https://app.snapp.taxi/?lat=${c1[1]}&lng=${c1[0]}&dlat=${c2[1]}&dlng=${c2[0]}" target="_blank" rel="noopener">اسنپ 🚗 (قیمت نهایی در اپ)</a>
-      <a class="chip" href="https://app.tapsi.ir/index.html?pickup=${c1[1]},${c1[0]}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی 🚕 (قیمت نهایی در اپ)</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${c1[1]},${c1[0]}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی 🚕 (قیمت نهایی در اپ)</a>
       <span class="taxi-note">برآورد بر پایه فرمول رسمی (ورودی + مسافت + زمان) است؛ قیمت لحظه‌ای هر دو سرویس پویاست و API عمومی برای استعلام بی‌حساب منتشر نکرده‌اند — قیمت دقیق را پس از انتقال به اپ رسمی می‌بینید.</span>
     </div>`;
   return card;
@@ -315,7 +315,7 @@ function firstMileCard(o) {
     </div>
     <div class="taxi-links">
       <a class="chip" href="https://app.snapp.taxi/?lat=${c1[1]}&lng=${c1[0]}&dlat=${board.lat}&dlng=${board.lon}" target="_blank" rel="noopener">اسنپ 🚗</a>
-      <a class="chip" href="https://app.tapsi.ir/index.html?pickup=${c1[1]},${c1[0]}&drop=${board.lat},${board.lon}" target="_blank" rel="noopener">تپسی 🚕</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${c1[1]},${c1[0]}&drop=${board.lat},${board.lon}" target="_blank" rel="noopener">تپسی 🚕</a>
       <span class="taxi-note">برآورد بر پایه فرمول رسمی است؛ قیمت لحظه‌ای پویاست و API عمومی ندارد — قیمت دقیق را در اپ رسمی می‌بینید.</span>
     </div>`;
   return card;
@@ -594,17 +594,28 @@ async function fetchLiveETA(target) {
     const rows = [];
     for (const item of (data || [])) {
       const det = (item.Details || []).filter(d => d && d.ETAValue != null && d.ETAValue >= 0);
-      if (!det.length) continue;
-      const eta = Math.min(...det.map(d => d.ETAValue));
+      /* API often reports text-only ETAs (e.g. «تاخير در سرويس» / «بيش از 12 دقيقه»)
+         with ETAValue:null — show those instead of dropping the row */
+      const textDet = (item.Details || []).filter(d =>
+        d && d.ETAValue == null && d.ETA && String(d.ETA).indexOf('--') < 0 && String(d.ETA).trim() !== '');
+      if (!det.length && !textDet.length) continue;
       const row = el('div', 'eta-row');
+      let etaHtml;
+      if (det.length) {
+        const eta = Math.min(...det.map(d => d.ETAValue));
+        etaHtml = eta < 1 ? 'همین حالا' : faDigits(eta) + ' دقیقه';
+      } else {
+        const t = String(textDet[0].ETA).replace(/ي/g, 'ی').replace(/ك/g, 'ک').trim();
+        etaHtml = escapeHtml(faDigitsIfNum(t));   // «بيش از 12 دقيقه» → «بی‌ش از ۱۲ دقیقه»
+      }
       if (target.kind === 'bus') {
         row.innerHTML = `<span class="linebadge" style="background:#8a5a13">🚌 ${faDigits(item.RouteCode || '')}</span>
           <span class="eta-dir">${escapeHtml(item.DestinationName || '')}</span>
-          <b class="eta-min">${eta < 1 ? 'همین حالا' : faDigits(eta) + ' دقیقه'}</b>`;
+          <b class="eta-min">${etaHtml}</b>`;
       } else {
         row.innerHTML = `<span class="linebadge" style="background:#0A7D7B">🚇</span>
           <span class="eta-dir">به ${escapeHtml(item.DestinationName || '')}</span>
-          <b class="eta-min">${eta < 1 ? 'همین حالا' : faDigits(eta) + ' دقیقه'}</b>`;
+          <b class="eta-min">${etaHtml}</b>`;
       }
       rows.push(row);
     }
