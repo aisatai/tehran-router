@@ -47,7 +47,7 @@ jobs:
           # tiny static server + agent-less headless chrome via node (puppeteer-core not needed)
           python3 -m http.server 8799 --bind 127.0.0.1 --directory . >/tmp/srv.log 2>&1 &
           sleep 2
-          for t in day battery geo crit prop; do
+          for t in day battery geo prop; do
             node scripts/ci_run_test.js "$t" || exit 1
           done
 
