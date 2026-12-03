@@ -1,7 +1,7 @@
 {
   "name": "tehran-router",
   "productName": "تهران‌یاب — مسیریاب مترو و اتوبوس",
-  "version": "1.0.0",
+  "version": "1.5.0",
   "description": "مسیریاب آفلاین مترو و اتوبوس تهران — تهران‌یاب",
   "main": "main.js",
   "author": "aisatai",

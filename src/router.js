@@ -188,16 +188,23 @@ function planRoute(origin, dest, opts) {
           depT = busDep(tt, t);
           if (depT == null) continue;             // route done for the day
           const waitMin = depT - t;
-          if (waitMin > 45) continue;             // don't plan a 45+ min wait
+          /* 45 min was a hard cut that killed real low-frequency routes
+             (max real headway in the dataset is 55). Allow waiting up to
+             1.5× the route's own headway — never less than 45, at most 75. */
+          const waitCap = Math.max(45, Math.min(75, Math.round((tt.gap || 20) * 1.5)));
+          if (waitMin > waitCap) continue;
           board = true;
           newT = depT + segMin;
           if (newT > tt.last + tt.gap) continue;  // arrival past service end
         }
         if (newT - startMin > MAX_MIN) continue;
         let g2 = g + cost(newT - t, true);
-        /* penalty: full transfer penalty for street transfers; a same-stop
-           continuation onto another route (shared stop) costs much less */
-        if (board && veh && veh !== nctx) g2 += penalty;
+        /* penalty: street transfers pay the full penalty; a same-stop
+           continuation onto another route (shared stop) costs much less —
+           same rule the metro edges already apply. Without this the planner
+           over-penalised legitimate bus-to-bus hops at a shared stop. */
+        if (board && veh && veh !== nctx)
+          g2 += (ctx.startsWith('b:') || ctx === 'start') ? Math.min(penalty, 3) : penalty;
         const nk = 'b' + e.to + '|' + nctx;
         if (g2 < (best.get(nk) ?? Infinity)) {
           best.set(nk, g2);

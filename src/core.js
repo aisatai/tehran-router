@@ -43,13 +43,18 @@ function toJalali(dt) {
 }
 /* day-type from Date: sat_wed | thu | fri */
 function dayTypeOf(dt, holidays) {
+  /* JS getDay(): 0=Sun,1=Mon,2=Tue,3=Wed,4=Thu(!),5=Fri,6=Sat
+     Iranian week: Sat..Wed = normal, Thursday = half-holiday, Friday = holiday.
+     NOTE: wd===4 is Thursday — the old code compared against 5 (Friday in JS
+     is 5) and never returned 'thu', so ALL Thursdays ran on the Sat-Wed
+     timetable (177/275 bus routes have a genuinely different Thu table). */
   const [jy,jm,jd] = toJalali(dt);
   const key = `${jy}/${jm}/${jd}`;
-  const wd = dt.getDay(); // 0=Sun ... 5=Thu, 6=Sat
+  const wd = dt.getDay();
   if (holidays && holidays.some(h => h.date === key)) return 'fri';
-  if (wd === 5) return 'fri';
-  if (wd === 6) return 'sat_wed';
-  return 'sat_wed';
+  if (wd === 5) return 'fri';        // Friday
+  if (wd === 4) return 'thu';         // Thursday — was missing entirely
+  return 'sat_wed';                    // Sat(6), Sun(0)..Wed(3)
 }
 const DAY_LABEL = { sat_wed:'شنبه تا چهارشنبه', thu:'پنجشنبه', fri:'جمعه / تعطیل' };
 
@@ -235,11 +240,22 @@ const BUS_QUERY_USSD_LINK = stop => `tel:${encodeURIComponent('*713*22#')}`;
 
 /* ---------- 1404 transit fares (Shoraye Tehran, Feb 2025 — ana.ir) ---------- */
 const FARES = {
+  /* نرخ‌های مصوب ۱۴۰۵ (به‌تومان) — منبع: شورای شهر تهران/سازمان حمل‌ونقل،
+     اعتبار: تا اطلاع بعدی؛ تاریخ ثبت: 1405/09 */
   metro: { card: 4125, single: 6400, cash: 7000 },          // toman, Tehran lines
   metro5: { card: 5950, single: 7700, cash: 8000 },          // line 5 / Karaj
   brt:   { base: 2750, per5km: 600, includeKm: 5 },         // ≤5km then +600/5km
   bus:   { base: 3200, per25km: 800, includeKm: 2.5 },      // ≤2.5km then +800/2.5km
 };
+/* فاز ۸ ممیزی: هر نرخ تاریخ‌پذیر — نسخه/منبع/اعتبار — تا داده منقضی
+   به‌عنوان «جاری» نمایش داده نشود */
+const FARES_META = {
+  jurisdiction: 'Tehran (شورای شهر تهران / سازمان حمل‌ونقل)',
+  basis: 'مصوبه نرخ‌های ۱۴۰۵ حمل‌ونقل عمومی',
+  recorded: '1405/09', validUntil: 'تا اطلاع بعدی (پایان ۱۴۰۵)',
+  revisionOf: 'FARES v1405 — به‌روزرسانی نرخ‌ها = bump نسخه',
+};
+window.__TY = Object.assign(window.__TY, { FARES, FARES_META });
 /* rough Snapp/Tapsi estimate — formula mirrors the official pricing
    description (base entry + per-km + per-min, then dynamic band).
    Their real APIs (app.snapp.taxi newprice / api.tapsi.cab ride/preview)

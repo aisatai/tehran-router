@@ -8,8 +8,8 @@ android {
         applicationId "ir.tehranyab.router"
         minSdk 23
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 6
+        versionName "1.5"
     }
 
     if (System.getenv("KEYSTORE_PATH")) {
@@ -38,4 +38,10 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // WebViewAssetLoader: serves app assets over https://appassets… origin
+    // so the file:// universal-access switches can stay off (audit fix).
+    implementation 'androidx.webkit:webkit:1.11.0'
 }

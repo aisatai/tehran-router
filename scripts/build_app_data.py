@@ -12,6 +12,7 @@ Output: /tmp/app_data.json — everything embedded into the HTML later.
   poi:   [[name,cat,lat,lon], ...]
 """
 import json
+from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 import math
 import sqlite3
@@ -60,6 +61,7 @@ def main():
     # timetable: map station names -> ids, times -> minutes
     tt_out = {}
     unmapped = 0
+    dropped = []
     for day, dirs in metro["timetables"].items():
         tt_out[day] = {}
         for key, d in dirs.items():
@@ -68,7 +70,13 @@ def main():
                 unmapped += 1
                 # keep only if most mapped; else skip direction
                 if sum(i is None for i in ids) > 2:
+                    dropped.append(f"{day}/{key}")
                     continue
+                # partial match (<=2 unmapped): keep but log loudly —
+                # a None id inside a timetable silently breaks arrival math
+                for i, v in enumerate(ids):
+                    if v is None:
+                        print(f"WARN metro timetable {day}/{key}: unmapped station #{i} ('{d['stations'][i]}') — kept with null id")
             trains = []
             for row in d["trains"]:
                 t = [hm2min(c) if c.strip() else None for c in row]
@@ -179,12 +187,35 @@ def main():
         "SELECT name, category, longitude, latitude FROM poi")]
     print("poi:", len(poi))
 
+    # Manifest: dataset version/counts/validation baked in so the app and CI
+    # can prove which dataset they run on, and fail loudly on silent drift.
+    manifest = {
+        "schema_version": 1,
+        "dataset_version": datetime.now().strftime("%Y.%m.%d"),
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "record_counts": {
+            "metro_stations": len(metro_c["stations"]),
+            "metro_directions": sum(len(v) for v in tt_out.values()),
+            "bus_stations": len(bus_c["stations"]),
+            "bus_routes": len(bus_c["routes"]),
+        },
+        "validation_status": "ok" if unmapped == 0 and not dropped else "warn",
+    }
     data = {"meta": {"bus_kmh": BUS_KMH, "walk_mps": WALK_MPS, "generated": "2026-11-22",
                      "sources": ["metro-yab.ir (1405)", "BusETA API (2026-11-21)",
                                  "Metrino station dataset"]},
+            "manifest": manifest,
             "metro": metro_c, "bus": bus_c, "transfers": transfers, "poi": poi}
     json.dump(data, open(OUT, "w", encoding="utf-8"), ensure_ascii=False,
               separators=(",", ":"))
+    import hashlib
+    digest = hashlib.sha256(open(OUT, "rb").read()).hexdigest()[:16]
+    manifest["checksum_sha256_16"] = digest
+    json.dump(data, open(OUT, "w", encoding="utf-8"), ensure_ascii=False,
+              separators=(",", ":"))
+    if dropped:
+        print("DROPPED timetable directions (unmapped stations):", dropped)
+    print("MANIFEST:", json.dumps(manifest, ensure_ascii=False))
     print("saved ->", OUT)
     print("metro stations:", len(metro_c["stations"]), "| directions:", sum(len(v) for v in tt_out.values()),
           "| unmapped dirs skipped:", unmapped)

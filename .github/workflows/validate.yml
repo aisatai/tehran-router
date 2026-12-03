@@ -1,0 +1,61 @@
+name: Validate & Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JS syntax check (all modules)
+        run: |
+          for f in src/*.js; do node --check "$f" || exit 1; done
+          echo "src/*.js syntax OK"
+
+      - name: Dataset integrity (manifest + counts)
+        run: |
+          python3 - <<'PY'
+          import json
+          d = json.load(open('data/app_data.json'))
+          m = d.get('manifest')
+          assert m, 'missing dataset manifest'
+          assert m['validation_status'] == 'ok', 'dataset validation_status != ok'
+          rc = m['record_counts']
+          assert rc['metro_stations'] == len(d['metro']['stations'])
+          assert rc['bus_stations'] == len(d['bus']['stations'])
+          # timetable ids must not contain nulls (audit 3.4)
+          for day, dirs in d['metro']['timetables'].items():
+              for key, t in dirs.items():
+                  assert all(i is not None for i in t['ids']), f'null id in {day}/{key}'
+          print('dataset OK:', json.dumps(m, ensure_ascii=False))
+          PY
+
+      - name: Rebuild single-file app (reproducibility)
+        run: |
+          python3 scripts/build_router.py
+          git diff --exit-code app/tehran-router.html && echo "app/tehran-router.html in sync with src/" || {
+            echo "::error::app/tehran-router.html is stale — run scripts/build_router.py and commit"; exit 1; }
+
+      - name: Headless regression suite (5 logic suites; feat_test is browser-only)
+        run: |
+          # tiny static server + agent-less headless chrome via node (puppeteer-core not needed)
+          python3 -m http.server 8799 --bind 127.0.0.1 --directory . >/tmp/srv.log 2>&1 &
+          sleep 2
+          for t in day battery geo crit prop; do
+            node scripts/ci_run_test.js "$t" || exit 1
+          done
+
+      - name: Fare table sanity
+        run: |
+          node -e "
+          const s = require('fs').readFileSync('app/tehran-router.html','utf8');
+          for (const k of ['FARES','FARES_META','rideHailEstimate','noRouteAltCard','WebViewAssetLoader']) {
+            if (!s.includes(k)) { console.error('missing marker: '+k); process.exit(1); }
+          }
+          console.log('app markers OK');"

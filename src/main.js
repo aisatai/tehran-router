@@ -147,7 +147,11 @@ function initRideTokenUI() {
 /* ---------- date/time ---------- */
 function initDateTime() {
   const now = new Date();
-  $('#inp-date').value = now.toISOString().slice(0, 10);
+  /* LOCAL date, not toISOString() — after 20:30 Tehran time (UTC+3:30) the
+     ISO string is already "tomorrow" in UTC, which flipped the day-type and
+     could pick the wrong (e.g. holiday) timetable around midnight. */
+  const p = n => String(n).padStart(2, '0');
+  $('#inp-date').value = now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate());
   $('#inp-time').value = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
   updateDayBadge();
 }
@@ -685,7 +689,7 @@ async function fetchLiveETA(target) {
         etaHtml = escapeHtml(faDigitsIfNum(t));   // «بيش از 12 دقيقه» → «بی‌ش از ۱۲ دقیقه»
       }
       if (target.kind === 'bus') {
-        row.innerHTML = `<span class="linebadge" style="background:#8a5a13">🚌 ${faDigits(item.RouteCode || '')}</span>
+        row.innerHTML = `<span class="linebadge" style="background:#8a5a13">🚌 ${escapeHtml(faDigits(item.RouteCode || ''))}</span>
           <span class="eta-dir">${escapeHtml(item.DestinationName || '')}</span>
           <b class="eta-min">${etaHtml}</b>`;
       } else {
@@ -789,7 +793,7 @@ async function renderQueryOnline(code) {
       if (!det.length) continue;
       any = true;
       const eta = Math.min(...det.map(d => d.ETAValue));
-      h += `<div class="eta-row"><span class="linebadge" style="background:#8a5a13">🚌 ${faDigits(it.RouteCode || '')}</span>
+      h += `<div class="eta-row"><span class="linebadge" style="background:#8a5a13">🚌 ${escapeHtml(faDigits(it.RouteCode || ''))}</span>
         <span class="eta-dir">${escapeHtml(it.DestinationName || '')}</span>
         <b class="eta-min">${eta < 1 ? 'همین حالا' : faDigits(eta) + ' دقیقه'}</b></div>`;
     }
