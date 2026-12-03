@@ -51,11 +51,16 @@ jobs:
             node scripts/ci_run_test.js "$t" || exit 1
           done
 
-      - name: Fare table sanity
+      - name: Fare table & security markers
         run: |
           node -e "
-          const s = require('fs').readFileSync('app/tehran-router.html','utf8');
-          for (const k of ['FARES','FARES_META','rideHailEstimate','noRouteAltCard','WebViewAssetLoader']) {
-            if (!s.includes(k)) { console.error('missing marker: '+k); process.exit(1); }
+          const fs = require('fs');
+          const s = fs.readFileSync('app/tehran-router.html','utf8');
+          for (const k of ['FARES','FARES_META','rideHailEstimate','noRouteAltCard','escapeHtml']) {
+            if (!s.includes(k)) { console.error('missing HTML marker: '+k); process.exit(1); }
           }
-          console.log('app markers OK');"
+          const j = fs.readFileSync('android/app/src/main/java/ir/tehranyab/router/MainActivity.java','utf8');
+          for (const k of ['WebViewAssetLoader','setAllowUniversalAccessFromFileURLs(false)','setAllowFileAccess(false)']) {
+            if (!j.includes(k)) { console.error('missing Android marker: '+k); process.exit(1); }
+          }
+          console.log('app + android markers OK');"
