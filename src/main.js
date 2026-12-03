@@ -441,6 +441,31 @@ function earliestDepartureNear(origin, day, afterMin) {
   return best;
 }
 
+/* کارت جایگزین برای «مسیر یافت نشد»: تاکسی کامل + برآورد کرایه + دیپ‌لینک گرد */
+function noRouteAltCard() {
+  const c1 = nodeCoord(state.origin), c2 = nodeCoord(state.dest);
+  if (!c1 || !c2) return null;
+  const d = hav(c1[1], c1[0], c2[1], c2[0]);
+  if (d < 300) return null;
+  const roadKm = d * 1.35 / 1000;
+  const min = Math.round(roadKm / 25 * 60 + 3);
+  const est = rideHailEstimate(roadKm, min);
+  const card = el('div', 'taxi-card alt-card');
+  card.innerHTML = `<div class="taxi-head"><span class="t">🚗 گزینه جایگزین: تاکسی / اسنپ / تپسی</span></div>
+    <div class="taxi-meta">مسافت جاده‌ای حدود ${faDigits(roadKm.toFixed(1))} کیلومتر · زمان تخمینی ${faDigits(min)} دقیقه (بدون احتساب ترافیک)</div>
+    <div class="taxi-fare">برآورد کرایه: <b>${faDigits(est.mid.toLocaleString('fa-IR'))}</b> تومان
+      <span class="fare-band">(بازه ${faDigits(est.low.toLocaleString('fa-IR'))} تا ${faDigits(est.high.toLocaleString('fa-IR'))} — قیمت‌گذاری پویا)</span></div>
+    <div class="taxi-live"></div>
+    <div class="taxi-links">
+      <a class="chip" href="https://app.snapp.taxi/?lat=${r5(c1[1])}&lng=${r5(c1[0])}&dlat=${r5(c2[1])}&dlng=${r5(c2[0])}" target="_blank" rel="noopener">اسنپ 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${r5(c1[1])},${r5(c1[0])}&drop=${r5(c2[1])},${r5(c2[0])}" target="_blank" rel="noopener">تپسی 🚕</a>
+    </div>`;
+  ridePriceRow(card.querySelector('.taxi-live'), c1[1], c1[0], c2[1], c2[0], est);
+  return card;
+}
+/* گرد کردن مختصات دیپ‌لینک تا ۵ رقم (زیبایی/کپی‌پذیری URL) */
+function r5(v) { return +(Math.round(v * 1e5) / 1e5); }
+
 function renderResults(msTaken, note) {
   const box = $('#results'); box.innerHTML = '';
   if (!state.options.length) {
@@ -456,7 +481,10 @@ function renderResults(msTaken, note) {
     box.appendChild(el('div', 'res-empty',
       note === 'no_service'
         ? 'با حمل‌ونقل عمومی نمی‌توان تا این ساعت به مقصد رسید.<br>ساعت رسیدن دیرتری را امتحان کنید، یا همین مسیر را در حالت «ساعت حرکت» ببینید.'
-        : 'مسیری با وسایل نقلیه عمومی یافت نشد.<br>شاید سرویس در این ساعت فعال نیست — ساعت دیگری را امتحان کنید، یا شعاع دسترسی را در تنظیمات بیشتر کنید.' + serviceHint));
+        : 'مسیری با وسایل نقلیه عمومی یافت نشد.<br>شاید سرویس در این ساعت فعال نیست یا مقصد خارج از پوشش شبکه است — ساعت دیگری را امتحان کنید، یا شعاع دسترسی را در تنظیمات بیشتر کنید.' + serviceHint));
+    /* جایگزین: تاکسی/اسنپ/تپسی + برآورد کرایه — مسیر نجات UX در حالت بدون‌مسیر */
+    const alt = noRouteAltCard();
+    if (alt) box.appendChild(alt);
     return;
   }
   /* arrival-mode note: latest departure for the desired arrival time */
