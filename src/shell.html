@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b1220">
+<title>تهران‌یاب — مسیریاب مترو و اتوبوس تهران</title>
+{{FONTS}}
+<style>
+{{CSS}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="8" r="5" fill="#37c9f0"/><path d="M20 13 C20 20 12 22 12 30" stroke="#37c9f0" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M20 13 C20 20 28 22 28 30" stroke="#7ee0a4" stroke-width="3.4" fill="none" stroke-linecap="round"/><circle cx="12" cy="33" r="4.4" fill="#7ee0a4"/><circle cx="28" cy="33" r="4.4" fill="#f2b837"/></svg>
+      <div>
+        <h1>تهران‌یاب</h1>
+        <p>مسیریاب مترو و اتوبوس تهران</p>
+      </div>
+    </div>
+    <nav id="tabs" role="tablist">
+      <button class="tab active" data-view="plan" role="tab">مسیریابی</button>
+      <button class="tab" data-view="map" role="tab">نقشه</button>
+      <button class="tab" data-view="live" role="tab">⏱ زنده</button>
+      <button class="tab" data-view="settings" role="tab">تنظیمات</button>
+    </nav>
+  </header>
+
+  <main id="views">
+    <!-- ============ PLAN ============ -->
+    <section id="view-plan" class="view active" aria-label="مسیریابی">
+      <div class="card form-card">
+        <div class="od-row">
+          <div class="od-fields">
+            <div class="field origin" id="field-origin" tabindex="0" role="button">
+              <span class="dot dot-o"></span>
+              <div class="field-text"><small>مبدأ</small><strong id="origin-label">انتخاب مبدأ…</strong></div>
+              <button class="icon-btn gps-btn" id="btn-gps" title="موقعیت من (GPS)">📍</button>
+            </div>
+            <button class="swap" id="btn-swap" title="جابه‌جایی مبدأ و مقصد" aria-label="جابه‌جایی">⇅</button>
+            <div class="field dest" id="field-dest" tabindex="0" role="button">
+              <span class="dot dot-d"></span>
+              <div class="field-text"><small>مقصد</small><strong id="dest-label">انتخاب مقصد…</strong></div>
+              <button class="icon-btn clear-btn hidden" id="btn-clear-dest" title="پاک کردن">✕</button>
+            </div>
+          </div>
+        </div>
+        <div class="time-row">
+          <div class="seg seg-mini" id="set-timemode">
+            <button data-v="dep" class="active">⏱ ساعت حرکت</button>
+            <button data-v="arr">⏰ ساعت رسیدن</button>
+          </div>
+          <span id="daytype-badge" class="chip readonly"></span>
+        </div>
+        <div class="time-row">
+          <label><span id="time-label">زمان حرکت</span>
+            <div class="time-inputs">
+              <input type="date" id="inp-date">
+              <input type="time" id="inp-time">
+              <button class="chip" id="btn-now">الان</button>
+            </div>
+          </label>
+        </div>
+        <button id="btn-plan" class="cta">یافتن مسیر</button>
+        <button id="btn-query" class="chip q-open">🔍 استعلام زمان رسیدن اتوبوس به ایستگاه</button>
+      </div>
+      <div id="saved-card" class="card saved-card hidden">
+        <h2>⭐ مسیرهای منتخب</h2>
+        <div id="saved-list"></div>
+      </div>
+      <div id="results" class="results"></div>
+    </section>
+
+    <!-- ============ MAP ============ -->
+    <section id="view-map" class="view" aria-label="نقشه">
+      <div id="map-wrap">
+        <svg id="map" preserveAspectRatio="xMidYMid slice"></svg>
+        <div class="map-topbar">
+          <div class="pick-mode" id="pick-mode">
+            <button class="chip active" data-pick="origin">🎯 انتخاب مبدأ</button>
+            <button class="chip" data-pick="dest">🏁 انتخاب مقصد</button>
+            <button class="chip" data-pick="query">🔍 استعلام ایستگاه</button>
+          </div>
+        </div>
+        <div class="map-controls">
+          <button id="map-zin" title="بزرگ‌نمایی">＋</button>
+          <button id="map-zout" title="کوچک‌نمایی">－</button>
+          <button id="map-reset" title="بازنشانی">⌂</button>
+          <button id="map-bus" class="toggle" title="ایستگاه‌های اتوبوس">🚌</button>
+        </div>
+        <div id="map-popup" class="map-popup hidden"></div>
+        <div id="map-hint" class="map-hint">برای انتخاب، روی نقشه ضربه بزنید</div>
+      </div>
+    </section>
+
+    <!-- ============ LIVE ============ -->
+    <section id="view-live" class="view" aria-label="زمان رسیدن زنده">
+      <div class="card">
+        <h2>⏱ زمان رسیدن زنده</h2>
+        <p class="muted small">ایستگاه را انتخاب کنید تا زمان رسیدن لحظه‌ای اتوبوس‌ها و قطارها را از سرویس رسمی ببینید. نیازمند اینترنت است.</p>
+        <div class="field live-station" id="field-live" tabindex="0" role="button">
+          <span>🚏</span>
+          <div class="field-text"><small>ایستگاه</small><strong id="live-label">انتخاب ایستگاه…</strong></div>
+        </div>
+        <div id="live-eta"></div>
+        <button class="chip hidden" id="btn-live-refresh">↻ به‌روزرسانی</button>
+        <p class="muted small hidden" id="live-updated"></p>
+      </div>
+    </section>
+
+    <!-- ============ SETTINGS ============ -->
+    <section id="view-settings" class="view" aria-label="تنظیمات">
+      <div class="card">
+        <h2>ترجیحات مسیریابی</h2>
+        <div class="setting">
+          <label>شعاع دسترسی ایستگاه (پیاده‌روی ابتدا/انتها)</label>
+          <div class="seg" id="set-radius">
+            <button data-v="400">۴۰۰ م</button>
+            <button data-v="800" class="active">۸۰۰ م</button>
+            <button data-v="1200">۱۲۰۰ م</button>
+          </div>
+        </div>
+        <div class="setting">
+          <label>سرعت پیاده‌روی</label>
+          <div class="seg" id="set-walk">
+            <button data-v="1.0">آرام</button>
+            <button data-v="1.2" class="active">معمولی</button>
+            <button data-v="1.5">تند</button>
+          </div>
+        </div>
+        <div class="setting">
+          <label>جریمه هر تعویض خط</label>
+          <div class="seg" id="set-penalty">
+            <button data-v="2">۲ دقیقه</button>
+            <button data-v="4" class="active">۴ دقیقه</button>
+            <button data-v="7">۷ دقیقه</button>
+          </div>
+        </div>
+        <div class="setting">
+          <label>سرعت تخمینی اتوبوس</label>
+          <div class="seg" id="set-busspeed">
+            <button data-v="16">۱۶ km/h</button>
+            <button data-v="22" class="active">۲۲ km/h (واقعی)</button>
+            <button data-v="28">۲۸ km/h</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>بروزرسانی دادهٔ شبکهٔ اتوبوس</h2>
+        <p class="muted small" id="data-info"></p>
+        <button class="chip" id="btn-upd-data">🔄 بروزرسانی آنلاین از سرور رسمی</button>
+        <span class="muted small" id="upd-status"></span>
+        <p class="muted small">منابع: زمان‌بندی رسمی مترو (بروزرسانی ۱۴۰۵) از مترویاب، شبکه و جدول اتوبوس از سرویس رسمی BusETA (ادغام دامپ کامل + دلتای ۱۷ دسامبر ۲۰۲۶ + جدول زمان‌بندی هر ۶۲۴ خط)، مکان‌های مهم از دیتابیس آفلاین اپ BusETA. محاسبات کاملاً آفلاین روی دستگاه شما انجام می‌شود؛ تب «⏱ زنده» و بروزرسانی داده در صورت اتصال اینترنت کار می‌کنند.</p>
+        <button class="chip" id="btn-reset-settings">بازنشانی تنظیمات</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- search modal -->
+<div id="search-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <div class="search-head">
+      <input id="search-input" type="search" placeholder="جست‌وجوی ایستگاه یا مکان…" autocomplete="off">
+      <button class="icon-btn" id="search-close">✕</button>
+    </div>
+    <div class="search-actions">
+      <button class="chip" id="search-map">🗺 انتخاب از نقشه</button>
+    </div>
+    <div id="search-results"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<!-- save-route name modal -->
+<div id="name-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <h3>⭐ ذخیره مسیر منتخب</h3>
+    <input id="name-input" type="text" maxlength="60" placeholder="عنوان مسیر (مثلاً: خانه ← اداره)" autocomplete="off">
+    <div class="row gap">
+      <button class="chip" id="name-cancel">انصراف</button>
+      <button class="cta" id="name-save">ذخیره</button>
+    </div>
+  </div>
+</div>
+<canvas id="pixtest" width="4" height="4" style="display:none"></canvas>
+
+<script type="application/json" id="app-data">
+{{DATA}}
+</script>
+<script>
+{{APPJS}}
+</script>
+</body>
+</html>
